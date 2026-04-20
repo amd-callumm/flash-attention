@@ -495,6 +495,53 @@ mha_varlen_fwd(at::Tensor &q,                   // total_q x num_heads x head_si
             flash::ParsePhiloxCudaState, dim3(1), dim3(64), 0, 0, philox_args, rng_state_ptr);
     }
 
+    // === LOGGING: Track CK kernel parameters ===
+    std::string stage_str = (max_seqlen_q == 1) ? "DECODE" : "PREFILL";
+    std::cout << "\n" << std::string(80, '=') << std::endl;
+    std::cout << "[FLASH_ATTN_CK] mha_varlen_fwd - " << stage_str << " Stage" << std::endl;
+    std::cout << std::string(80, '=') << std::endl;
+    std::cout << "Tensor Shapes:" << std::endl;
+    std::cout << "  Q: (" << total_q << ", " << num_heads << ", " << head_size << ")" << std::endl;
+    std::cout << "  K: (" << k.size(0) << ", " << (paged_KV ? k.size(2) : k.size(1)) << ", " << head_size << ")" << std::endl;
+    std::cout << "  V: (" << v.size(0) << ", " << (paged_KV ? v.size(2) : v.size(1)) << ", " << head_size << ")" << std::endl;
+    std::cout << "Dimensions:" << std::endl;
+    std::cout << "  batch_size: " << batch_size << std::endl;
+    std::cout << "  num_heads: " << num_heads << std::endl;
+    std::cout << "  num_heads_k: " << num_heads_k << std::endl;
+    std::cout << "  head_size: " << head_size << std::endl;
+    std::cout << "  max_seqlen_q: " << max_seqlen_q << std::endl;
+    std::cout << "  max_seqlen_k: " << max_seqlen_k << std::endl;
+    std::cout << "Attention Parameters:" << std::endl;
+    std::cout << "  softmax_scale: " << softmax_scale << std::endl;
+    std::cout << "  p_dropout: " << p_dropout << std::endl;
+    std::cout << "  has_dropout: " << (has_dropout ? "true" : "false") << std::endl;
+    std::cout << "  has_lse: " << (has_lse ? "true" : "false") << std::endl;
+    std::cout << "Masking:" << std::endl;
+    std::cout << "  mask_type: " << static_cast<int>(mask.type) << std::endl;
+    std::cout << "  is_causal: " << (is_causal ? "true" : "false") << std::endl;
+    std::cout << "  window_size_left: " << mask.left << std::endl;
+    std::cout << "  window_size_right: " << mask.right << std::endl;
+    std::cout << "KV Cache:" << std::endl;
+    std::cout << "  paged_KV: " << (paged_KV ? "true" : "false") << std::endl;
+    if (paged_KV) {
+        std::cout << "  page_block_size: " << page_block_size << std::endl;
+        std::cout << "  num_blocks: " << num_blocks << std::endl;
+        std::cout << "  max_num_blocks_per_seq: " << max_num_blocks_per_seq << std::endl;
+    }
+    std::cout << "Strides:" << std::endl;
+    std::cout << "  Q - stride: " << q.stride(0) << ", nhead_stride: " << q.stride(1) << std::endl;
+    std::cout << "  K - stride: " << k.stride(0) << ", " << (paged_KV ? "page_stride: " + std::to_string(k.stride(1)) + ", nhead_stride: " + std::to_string(k.stride(2)) : "nhead_stride: " + std::to_string(k.stride(1))) << std::endl;
+    std::cout << "  V - stride: " << v.stride(0) << ", " << (paged_KV ? "page_stride: " + std::to_string(v.stride(1)) + ", nhead_stride: " + std::to_string(v.stride(2)) : "nhead_stride: " + std::to_string(v.stride(1))) << std::endl;
+    std::cout << "  O - stride: " << out.stride(0) << ", nhead_stride: " << out.stride(1) << std::endl;
+    if (alibi_slopes_.has_value()) {
+        auto alibi_slopes = alibi_slopes_.value();
+        std::cout << "ALiBi:" << std::endl;
+        std::cout << "  alibi_slopes shape: (" << alibi_slopes.size(0);
+        if (alibi_slopes.dim() > 1) std::cout << ", " << alibi_slopes.size(1);
+        std::cout << ")" << std::endl;
+    }
+    std::cout << std::string(80, '=') << "\n" << std::endl;
+
     if (max_seqlen_k > 0) {
 #ifdef HIPIFY_V2
         auto stream = at::cuda::getCurrentCUDAStream().stream();

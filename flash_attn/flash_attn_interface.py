@@ -173,6 +173,36 @@ def _flash_attn_varlen_forward(
     zero_tensors: bool = False,
 ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
     q, k, v = [maybe_contiguous(x) for x in (q, k, v)]
+
+    # === LOGGING: Track parameters before CK kernel call ===
+    stage = "DECODE" if max_seqlen_q == 1 else "PREFILL"
+    batch_size = cu_seqlens_q.shape[0] - 1
+    print(f"\n{'='*80}")
+    print(f"[FLASH_ATTN_INTERFACE] _flash_attn_varlen_forward - {stage} Stage")
+    print(f"{'='*80}")
+    print(f"Tensor Shapes:")
+    print(f"  Q: {tuple(q.shape)} dtype: {q.dtype}")
+    print(f"  K: {tuple(k.shape)} dtype: {k.dtype}")
+    print(f"  V: {tuple(v.shape)} dtype: {v.dtype}")
+    print(f"Sequence Info:")
+    print(f"  batch_size: {batch_size}")
+    print(f"  max_seqlen_q: {max_seqlen_q}, max_seqlen_k: {max_seqlen_k}")
+    print(f"Parameters to flash_attn_gpu.varlen_fwd:")
+    print(f"  dropout_p: {dropout_p}")
+    print(f"  softmax_scale: {softmax_scale}")
+    print(f"  zero_tensors: {zero_tensors}")
+    print(f"  causal: {causal}")
+    print(f"  window_size: [{window_size_left}, {window_size_right}]")
+    print(f"  softcap: {softcap}")
+    print(f"  return_softmax: {return_softmax}")
+    if alibi_slopes is not None:
+        print(f"  alibi_slopes shape: {tuple(alibi_slopes.shape)}")
+    if block_table is not None:
+        print(f"  block_table shape: {tuple(block_table.shape)}")
+    if seqused_k is not None:
+        print(f"  seqused_k shape: {tuple(seqused_k.shape)}")
+    print(f"{'='*80}\n")
+
     out, softmax_lse, S_dmask, rng_state = flash_attn_gpu.varlen_fwd(
         q,
         k,
